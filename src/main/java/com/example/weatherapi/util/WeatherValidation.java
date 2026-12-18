@@ -56,15 +56,24 @@ public class WeatherValidation {
     }
 
     /**
-     * Validates the provided APIs and returns the list of active APIs.
+     * Validates the requested APIs against the cached API statuses
+     * and returns all currently active APIs.
      *
-     * @param enabledApis         the APIs enabled by the user
+     * @param enabledApis the APIs requested by the user
      * @param apiStatusCache the cache of API statuses
-     * @return a list of active API names
+     * @return all active API names from the status cache
+     * @throws InvalidApiUsageException if the selection is invalid
+     * @throws ApiDisabledException if a requested API is disabled
      */
     public static List<String> validateApis(List<String> enabledApis, ApiStatusCache apiStatusCache) {
 
+        if (enabledApis == null || enabledApis.isEmpty()) {
+            throw new InvalidApiUsageException("At least one API must be enabled");
+        }
+
         List<ApiStatus> apis = apiStatusCache.getAllApiStatuses();
+
+        validateAllApisDisabled(apis);
 
         Set<String> inactiveApiNames = new HashSet<>();
         Set<String> allValidApis = new HashSet<>();
@@ -130,6 +139,18 @@ public class WeatherValidation {
     private static void validateFmiApi(List<String> enabledApis) {
         if (enabledApis.size() == 1 && enabledApis.contains("FMI")) {
             throw new InvalidApiUsageException("FMI API cannot be used alone");
+        }
+    }
+
+    /**
+     * Validates that not all APIs are disabled.
+     *
+     * @param apis the registered APIs
+     * @throws ApiDisabledException if all APIs are disabled
+     */
+    private static void validateAllApisDisabled(List<ApiStatus> apis) {
+        if (!apis.isEmpty() && apis.stream().noneMatch(ApiStatus::isActive)) {
+            throw new ApiDisabledException("All apis are disabled");
         }
     }
 }

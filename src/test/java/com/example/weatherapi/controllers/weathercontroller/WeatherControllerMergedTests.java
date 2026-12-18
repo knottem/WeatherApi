@@ -56,6 +56,8 @@ class WeatherControllerMergedTests {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(Objects.requireNonNull(response.getBody()).getMessage())
                 .isEqualTo("Merged weather for Stockholm from FMI, SMHI and YR");
+        assertThat(Objects.requireNonNull(response.getBody()).getWeatherSources())
+                .containsExactlyInAnyOrder("FMI", "SMHI", "YR");
         assertWeatherInformation(response.getBody());
         assertWeatherDataMergedStockholm(response.getBody());
     }
@@ -70,6 +72,8 @@ class WeatherControllerMergedTests {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(Objects.requireNonNull(response.getBody()).getMessage())
                 .isEqualTo("Merged weather for Stockholm from FMI, SMHI and YR");
+        assertThat(Objects.requireNonNull(response.getBody()).getWeatherSources())
+                .containsExactlyInAnyOrder("FMI", "SMHI", "YR");
         assertWeatherInformation(response.getBody());
         assertWeatherDataMergedStockholm(response.getBody());
     }
@@ -83,6 +87,8 @@ class WeatherControllerMergedTests {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(Objects.requireNonNull(response.getBody()).getMessage())
                 .isEqualTo("Merged weather for Göteborg from SMHI and YR");
+        assertThat(Objects.requireNonNull(response.getBody()).getWeatherSources())
+                .containsExactlyInAnyOrder("SMHI", "YR");
         assertWeatherInformation(response.getBody());
         assertWeatherDataMergedGothenburg(response.getBody());
     }

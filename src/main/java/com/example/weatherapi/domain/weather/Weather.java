@@ -17,6 +17,9 @@ public class Weather {
     @Schema(description = "Summary of how the response was produced", example = "Merged weather for Stockholm from FMI, SMHI and YR")
     private String message;
 
+    @Schema(description = "Weather data sources used to generate this response", example = "[\"FMI\", \"SMHI\", \"YR\"]")
+    private List<String> weatherSources;
+
     @Schema(description = "When this response was generated", example = "2026-02-28T12:12:06.1843843Z")
     private ZonedDateTime timestamp;
 
@@ -63,6 +66,7 @@ public class Weather {
 
         @Schema(description = "Unit of humidity", example = "%")
         private final String humidity = "%";
+
     }
 
     @Data

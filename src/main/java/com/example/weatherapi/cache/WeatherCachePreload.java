@@ -44,7 +44,7 @@ public class WeatherCachePreload {
         log.info("Preloading {} valid weather entries into memory cache", validWeatherData.size());
 
         for (LatestWeatherApiEntity entry : validWeatherData) {
-            Weather weather = convertToWeather(entry.getLatestWeather());
+            Weather weather = convertToWeather(entry.getLatestWeather(), entry);
             getSunriseSunset(weather);
             String cacheKey = determineCacheKey(entry);
             log.info("Preloading weather data for city: {} with cache key: {}", entry.getCity().getName(), cacheKey);

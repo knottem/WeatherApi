@@ -6,6 +6,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 import static org.junit.jupiter.api.Assertions.*;
@@ -21,7 +22,7 @@ class RateLimiterTest {
 
 
     @Test
-    void testPerRequestRateLimit() throws InterruptedException {
+    void testShouldAllowRequestsWhenMinimumIntervalHasPassed() throws InterruptedException {
         RateLimiter rateLimiter = new TestRateLimiter(
                 "Test",
                 customTimeMeter,
@@ -36,6 +37,24 @@ class RateLimiterTest {
             customTimeMeter.addMillis(200);
         }
         assertThat(customTimeMeter.getCurrentTimeInMilliSeconds()).isGreaterThanOrEqualTo(startTime + 200 * requestCount);
+    }
+
+    @Test
+    void shouldWaitWhenRequestsAreTooCloseTogether() throws InterruptedException {
+        RateLimiter rateLimiter = new TestRateLimiter(
+                "Test",
+                customTimeMeter,
+                Bandwidth.builder().capacity(1).refillIntervally(1, Duration.ofMillis(200)).initialTokens(1).build(),
+                Bandwidth.builder().capacity(100).refillIntervally(100, Duration.ofMinutes(5)).initialTokens(100).build(),
+                Bandwidth.builder().capacity(100).refillIntervally(100, Duration.ofDays(1)).initialTokens(100).build()
+        );
+
+        rateLimiter.acquire();
+        long startTime = System.nanoTime();
+        rateLimiter.acquire();
+        long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startTime);
+
+        assertThat(elapsedMillis).isGreaterThanOrEqualTo(150);
     }
 
     @Test

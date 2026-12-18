@@ -10,16 +10,13 @@ import com.example.weatherapi.services.WeatherApiService;
 import com.example.weatherapi.util.HttpUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
-import java.io.IOException;
 import java.net.URI;
-import java.net.URL;
 import java.net.http.HttpResponse;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -28,11 +25,11 @@ import static com.example.weatherapi.util.WeatherCodeMapper.mapToWeatherCodeYR;
 import static com.example.weatherapi.util.WeatherMapper.createBaseWeather;
 
 //YrAPI class that handles all the communication with the yr api
+@Slf4j
 @Component
 public class YrApi {
 
     ObjectMapper mapper = JsonMapper.builder().findAndAddModules().build();
-    private static final Logger LOG = LoggerFactory.getLogger(YrApi.class);
     private final WeatherApiService weatherApiService;
     private final YrRateLimiter rateLimiter;
 
@@ -53,8 +50,9 @@ public class YrApi {
         this.isTestMode = isTestMode;
     }
 
-    private URL getUrlYr(double lon, double lat) throws IOException {
-        return new URL("https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=" + lat + "&lon=" + lon);
+    private URI getUriYr(double lon, double lat) {
+        return URI.create("https://api.met.no/weatherapi/locationforecast/2.0/compact?lat="
+                + lat + "&lon=" + lon);
     }
 
     @Async
@@ -78,13 +76,13 @@ public class YrApi {
             if (weather != null) {
                 return weather;
             }
-            LOG.info("Fetching weather data from the YR API...");
+            log.info("Fetching weather data from the YR API...");
             WeatherYr weatherYr = fetchWeatherYr(lon, lat, city);
             weather = createBaseWeather(lon, lat, city, "YR");
             addWeatherDataYr(weather, weatherYr);
             weatherApiService.saveWeatherData("YR", weather, false, true, false);
             long endTime = System.nanoTime();
-            LOG.debug("YR API call took {} ms", (endTime - startTime) / 1000000);
+            log.debug("YR API call took {} ms", (endTime - startTime) / 1000000);
             return weather;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -102,7 +100,7 @@ public class YrApi {
                                 mapper.readValue(getClass().getResourceAsStream("/weatherexamples/citiesexamples.json"), Map.class).get(city.getName().toLowerCase())),
                         WeatherYr.class);
             } else {
-                URI uri = getUrlYr(lon, lat).toURI();
+                URI uri = getUriYr(lon, lat);
                 Map<String, String> headers = Map.of(
                         "User-Agent", domain,
                         "sitename", contact
@@ -120,7 +118,7 @@ public class YrApi {
                 return mapper.readValue(response.body(), WeatherYr.class);
             }
         } catch (Exception e){
-            LOG.warn("Could not connect to YR API", e);
+            log.warn("Could not connect to YR API", e);
             Thread.currentThread().interrupt();
             throw new ApiConnectionException("Could not connect to YR API, please contact the site administrator");
         }

@@ -1,7 +1,7 @@
 //file:noinspection GroovyAssignabilityCheck
 plugins {
 	id 'java'
-	id 'org.springframework.boot' version '3.5.3'
+	id 'org.springframework.boot' version '3.5.16'
 	id 'io.spring.dependency-management' version '1.1.7'
 	id "org.owasp.dependencycheck" version '12.2.0'
 	id 'jacoco'
@@ -13,9 +13,13 @@ group = 'com.example'
 version = '0.7.0'
 
 java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(17)
-    }
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(25)
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.compilerArgs.add("-Xlint:deprecation")
 }
 
 configurations {
@@ -43,7 +47,6 @@ dependencies {
 	testImplementation 'org.springframework.security:spring-security-test'
 	testImplementation 'io.rest-assured:rest-assured:5.3.2' // added for integration testing instead of using TestRestTemplate
 	testImplementation 'org.awaitility:awaitility:4.3.0' // added for waiting for async operations to complete in tests
-	testImplementation 'com.google.testparameterinjector:test-parameter-injector-junit5:1.21'
 	implementation 'org.yaml:snakeyaml:2.6' // updated to 2.2 since spring boot uses older version which has a vulnerability
 	implementation 'com.github.ben-manes.caffeine:caffeine:3.1.8' //added caffeine for more control of the spring cache
 	implementation 'org.shredzone.commons:commons-suncalc:3.11' // added for calculating sunrise and sunset times
@@ -66,6 +69,7 @@ test {
 		// Test logging - standardOut, started, passed, skipped, failed
 		events "passed", "skipped", "failed"
 	}
+	def reportDirectory = reports.html.outputLocation
 	afterSuite { desc, result -> // prints the results of the test
 		if (!desc.parent) { // will match the outermost suite
 
@@ -75,11 +79,9 @@ test {
 			def repeatLength = startItem.length() + output.length() + endItem.length()
 			println('\n' + ('-' * repeatLength) + '\n' + startItem + output + endItem + '\n' + ('-' * repeatLength))
 
-			// Adding a link to the Gradle report if all the tests passed, since gradle already does this for failed tests
-			// Having to format the file path to a URI to be able to open it in the browser and replace the file:/ with file:/// to make it work
 			if (result.failedTestCount == 0) {
-				def reportFile = new File("${project.buildDir}/reports/tests/test/index.html")
-				def reportUri = reportFile.toURI().toString().replaceFirst("file:/", "file:///")
+				def reportFile = reportDirectory.file("index.html").get().asFile
+				def reportUri = reportFile.toPath().toUri()
 				println("All tests passed, see the report at: ${reportUri}")
 			}
 		}
@@ -118,6 +120,9 @@ tasks.register("testUnit", Test) {
 
 }
 
+jacoco {
+	toolVersion = '0.8.14'
+}
 
 jacocoTestReport {
 	dependsOn test // tests are run before generating the report

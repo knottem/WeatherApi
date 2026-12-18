@@ -92,7 +92,7 @@ public class CacheDB {
         }
 
         LOG.info("Database cache hit for city: {} with APIs: {} in the database", cityName, apisUsed);
-        return convertToWeather(cachedWeather);
+        return convertToWeather(cachedWeather, latestApiOptional.get());
 
     }
 

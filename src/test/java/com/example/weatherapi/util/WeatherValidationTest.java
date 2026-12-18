@@ -123,4 +123,20 @@ class WeatherValidationTest {
 
         assertDoesNotThrow(() -> WeatherValidation.validateApis(enabledApis, apiStatusCache));
     }
+
+    @Test
+    void shouldThrowExceptionWhenAllApisAreDisabled(){
+        when(apiStatusRepository.findAll()).thenReturn(Arrays.asList(
+                new ApiStatus(UUID.randomUUID(), "SMHI", false, null),
+                new ApiStatus(UUID.randomUUID(), "YR", false, null),
+                new ApiStatus(UUID.randomUUID(), "FMI", false, null)
+        ));
+
+        List<String> enabledApis = Arrays.asList("SMHI", "YR");
+
+        ApiDisabledException exception = assertThrows(ApiDisabledException.class, () ->
+                WeatherValidation.validateApis(enabledApis, apiStatusCache));
+
+        assertEquals("All apis are disabled", exception.getMessage());
+    }
 }

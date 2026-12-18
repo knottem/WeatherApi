@@ -149,15 +149,11 @@ public class WeatherServiceImpl implements WeatherService {
         enabledApis = enabledApis.stream().map(String::toUpperCase).sorted().toList();
         String key = getKey(cityName, enabledApis);
 
+        List<String> allActiveApis = validateApis(enabledApis, apiStatusCache);
+
         Weather weatherFromCache = memoryCacheUtils.getWeatherFromCache(key, cityName, enabledApis);
         if(weatherFromCache != null) {
             return weatherFromCache;
-        }
-
-        List<String> allActiveApis = validateApis(enabledApis, apiStatusCache);
-
-        if(allActiveApis.isEmpty()) {
-            throw new ApiDisabledException("All apis are disabled");
         }
 
         if (new HashSet<>(allActiveApis).equals(new HashSet<>(enabledApis))){
@@ -222,7 +218,7 @@ public class WeatherServiceImpl implements WeatherService {
         List<CompletableFuture<Void>> futures = new ArrayList<>();
         List<ZonedDateTime> apiTimestamps = Collections.synchronizedList(new ArrayList<>());
 
-        Map<String, Throwable> failedApis = new HashMap<>();
+        Map<String, Throwable> failedApis = new ConcurrentHashMap<>();
 
         if (enabledApis.contains(API_SMHI)) {
             CompletableFuture<Void> smhi = fetchAndProcessWeatherData(
@@ -314,6 +310,7 @@ public class WeatherServiceImpl implements WeatherService {
                 .weatherData(dataStructures.mergedWeatherData())
                 .timestamp(oldestTimestamp)
                 .city(city)
+                .weatherSources(dataStructures.successfulApis())
                 .build();
     }
 

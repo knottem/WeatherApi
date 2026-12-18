@@ -8,8 +8,8 @@ import com.example.weatherapi.exceptions.ApiConnectionException;
 import com.example.weatherapi.exceptions.RateLimitExceededException;
 import com.example.weatherapi.services.WeatherApiService;
 import com.example.weatherapi.util.HttpUtil;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Async;
@@ -34,7 +34,7 @@ import static com.example.weatherapi.util.WeatherMapper.createBaseWeather;
 @Component
 public class SmhiApi {
 
-    ObjectMapper mapper = JsonMapper.builder().findAndAddModules().build();
+    private final ObjectMapper mapper = JsonMapper.builder().build();
     private final WeatherApiService weatherApiService;
     private final SmhiRateLimiter rateLimiter;
     private boolean isTestMode = false;

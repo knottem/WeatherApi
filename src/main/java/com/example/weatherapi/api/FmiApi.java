@@ -9,11 +9,12 @@ import com.example.weatherapi.exceptions.ApiConnectionException;
 import com.example.weatherapi.exceptions.RateLimitExceededException;
 import com.example.weatherapi.services.WeatherApiService;
 import com.example.weatherapi.util.HttpUtil;
-import com.fasterxml.jackson.dataformat.xml.XmlMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.dataformat.xml.XmlMapper;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -34,7 +35,9 @@ import static com.example.weatherapi.util.WeatherMapper.createBaseWeather;
 @Component
 public class FmiApi {
 
-    XmlMapper xmlMapper = new XmlMapper();
+    private final XmlMapper xmlMapper = XmlMapper.builder()
+            .disable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .build();
     private final WeatherApiService weatherApiService;
     private final FmiRateLimiter rateLimiter;
     private boolean isTestMode = false;
@@ -89,10 +92,9 @@ public class FmiApi {
             log.debug("FMI API call took {} ms for city: {}", (endTime - startTime) / 1000000, city.getName());
             return weather;
         } catch (InterruptedException e) {
+            log.error("Failed to fetch or parse FMI weather data", e);
             Thread.currentThread().interrupt();
             throw new RuntimeException("Rate limiter interrupted", e);
-        } catch (RuntimeException e) {
-            throw new RateLimitExceededException(e.getMessage());
         }
     }
 

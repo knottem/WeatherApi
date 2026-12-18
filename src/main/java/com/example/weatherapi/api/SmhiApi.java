@@ -1,5 +1,6 @@
 package com.example.weatherapi.api;
 
+import com.example.weatherapi.exceptions.ApiDisabledException;
 import com.example.weatherapi.ratelimits.SmhiRateLimiter;
 import com.example.weatherapi.domain.city.City;
 import com.example.weatherapi.domain.weather.Weather;
@@ -54,26 +55,38 @@ public class SmhiApi {
         this.isTestMode = isTestMode;
     }
 
+    /**
+     * Creates the URI for fetching weather data from the smhi api.
+     * @param lon the longitude of the location
+     * @param lat the latitude of the location
+     * @return the URI for the smhi api
+     */
     private URI getUriSmhi(double lon, double lat) {
         return URI.create("https://opendata-download-metfcst.smhi.se/api/category/snow1g/version/1/geotype/point/lon/"
                 + lon + "/lat/" + lat + "/data.json");
     }
 
+    /**
+     * Gets the weather from the smhi api asynchronously.
+     * @param city the City object for the location
+     * @return a CompletableFuture containing the Weather object for the location
+     */
     @Async
     public CompletableFuture<Weather> fetchWeatherSmhiAsync(City city) {
         return CompletableFuture.completedFuture(getWeatherSmhi(city.getLon(), city.getLat(), city));
     }
 
     /**
-     * Gets the weather from the smhi api. If the location is in the cache, the weather is returned from the cache.<br>
-     * If the location is not in the cache, the weather is fetched from the smhi api and added to the cache before being returned.<br>
+     * Gets the weather from the smhi api. If the location is in the cache, the weather is returned from the cache.
+     * If the location is not in the cache, the weather is fetched from the smhi api and added to the cache before being returned.
      * @param lon the longitude of the location
      * @param lat the latitude of the location
      * @param city the City object for the location
      * @return the Weather object for the location
      * @throws ApiConnectionException if the connection to the smhi api fails
+     * @throws ApiDisabledException if the smhi api is disabled
+     * @throws RateLimitExceededException if the rate limit is exceeded
      */
-
     public Weather getWeatherSmhi(double lon, double lat, City city) {
         // First cache check with validation of api status
         Weather weather = weatherApiService.fetchWeatherData("SMHI", city, true, false, false, true);
@@ -100,16 +113,19 @@ public class SmhiApi {
             log.debug("SMHI API call took {} ms for city: {}", (endTime - startTime) / 1000000, city.getName());
             return weather;
         } catch (InterruptedException e) {
+            log.error("Rate limiter interrupted for SMHI API", e);
             Thread.currentThread().interrupt();
             throw new RuntimeException("Rate limiter interrupted", e);
-        } catch (RuntimeException e) {
-            throw new RateLimitExceededException(e.getMessage());
         }
     }
 
     /**
      * Fetches the weather from the smhi api or from a test file, depending on the test mode.
+     * @param lon the longitude of the location
+     * @param lat the latitude of the location
+     * @param city the City object for the location
      * @return the WeatherSmhi object for the location
+     * @throws ApiConnectionException if the weather data could not be fetched or parsed
      */
     private WeatherSmhi fetchWeatherSmhi(double lon, double lat, City city) throws ApiConnectionException {
         try {
@@ -157,10 +173,20 @@ public class SmhiApi {
         });
     }
 
+    /**
+     * Checks if the value is null.
+     * @param value the value to check
+     * @return 0.0 if the value is null, otherwise the original value
+     */
     private float valueOrDefault(Float value) {
         return value != null ? value : (float) 0.0;
     }
 
+    /**
+     * Checks if the value is null.
+     * @param value the value to check
+     * @return 0 if the value is null, otherwise the original value
+     */
     private int intValueOrDefault(Integer value) {
         return value != null ? value : 0;
     }

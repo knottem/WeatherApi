@@ -18,6 +18,13 @@ import java.util.List;
 import static com.example.weatherapi.util.SunriseUtil.getSunriseSunset;
 import static com.example.weatherapi.util.WeatherMapper.convertToWeather;
 
+/**
+ * This class handles the preloading of weather data into the memory cache when the application starts.<br>
+ * Only weather data that has not expired is fetched from the database and added to the memory cache.
+ *
+ * @author Erik Wallenius
+ * @see <a href="https://github.com/knottem/WeatherApi">Repository Link</a>
+ */
 @Service
 public class WeatherCachePreload {
 
@@ -36,6 +43,11 @@ public class WeatherCachePreload {
         this.log = LoggerFactory.getLogger(WeatherCachePreload.class);
     }
 
+    /**
+     * Preloads valid weather data from the database into the memory cache when the application starts.<br>
+     * The sunrise and sunset times are calculated before the weather data is added to the cache.
+     * @throws IllegalArgumentException if a weather entry has no apis specified
+     */
     @PostConstruct
     public void preloadValidWeatherData() {
         ZonedDateTime validThreshold = ZonedDateTime.now(ZoneId.of("UTC")).minusMinutes(cacheTimeInMinutes);
@@ -53,6 +65,21 @@ public class WeatherCachePreload {
 
     }
 
+    /**
+     * Determines the cache key based on the city name and the combination of apis used.<br>
+     * The city name is converted to lowercase and the api names are sorted alphabetically and separated by underscores.<br>
+     * If all three apis are used, merged is appended to the city name instead.
+     * <p>
+     * Examples:
+     * <ul>
+     *     <li>stockholmSMHI</li>
+     *     <li>stockholmFMI_YR</li>
+     *     <li>stockholmmerged</li>
+     * </ul>
+     * @param entry the LatestWeatherApiEntity containing the city and the apis used
+     * @return the cache key for the weather data
+     * @throws IllegalArgumentException if no apis are specified
+     */
     public String determineCacheKey(LatestWeatherApiEntity entry) {
         String cityName = entry.getCity().getName().toLowerCase();
 

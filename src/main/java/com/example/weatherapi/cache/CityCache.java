@@ -14,6 +14,13 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+/**
+ * This class handles the caching of cities in memory.<br>
+ * Cities are cached as both CityEntity and CityDto objects in separate caches for 30 minutes.
+ *
+ * @author Erik Wallenius
+ * @see <a href="https://github.com/knottem/WeatherApi">Repository Link</a>
+ */
 @Component
 public class CityCache {
 
@@ -32,6 +39,11 @@ public class CityCache {
                 .expireAfterWrite(30, TimeUnit.MINUTES).build();
     }
 
+    /**
+     * Gets all cities from the cache sorted alphabetically by name.<br>
+     * If the cache is empty or has expired, the cities are fetched from the database.
+     * @return a list of all CityEntity objects
+     */
     public List<CityEntity> getAllCities() {
         return cityEntityCache.get("cities", key -> {
             log.debug("Fetching cities from the database");
@@ -41,6 +53,12 @@ public class CityCache {
         });
     }
 
+    /**
+     * Gets all cities from the cache as CityDto objects.<br>
+     * If the cache is empty or has expired, the CityEntity objects are fetched using
+     * {@link #getAllCities()} and converted into CityDto objects.
+     * @return a list of all CityDto objects sorted alphabetically by city name
+     */
     public List<CityDto> getAllCitiesDto() {
         return cityDtoCache.get("cities", key -> {
             log.debug("Updating cache for citiesDto List");

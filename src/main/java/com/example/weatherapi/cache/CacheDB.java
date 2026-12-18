@@ -23,6 +23,13 @@ import java.util.Optional;
 import static com.example.weatherapi.util.WeatherMapper.*;
 import static com.example.weatherapi.util.WeatherValidation.isWeatherValid;
 
+/**
+ * This class handles the caching of weather data in the database.<br>
+ * It contains methods for fetching and saving weather data based on the city and the combination of apis used.
+ *
+ * @author Erik Wallenius
+ * @see <a href="https://github.com/knottem/WeatherApi">Repository Link</a>
+ */
 @Service
 public class CacheDB {
 
@@ -56,6 +63,16 @@ public class CacheDB {
         this.weatherSaveQueue = null;
     }
 
+    /**
+     * Gets the latest weather data from the database cache for the specified city and combination of apis.<br>
+     * The weather data is checked against the configured cache time before being returned.
+     * @param cityName the name of the city
+     * @param smhi true if the smhi api is used, false otherwise
+     * @param yr true if the yr api is used, false otherwise
+     * @param fmi true if the fmi api is used, false otherwise
+     * @return the Weather object for the city or null if the weather data is missing or has expired
+     * @throws RuntimeException if the city is not found in the database
+     */
     @Transactional
     public Weather getWeatherFromCache(String cityName, boolean smhi, boolean yr, boolean fmi) {
         if (cacheTimeInMinutes < 0) {
@@ -96,6 +113,12 @@ public class CacheDB {
 
     }
 
+    /**
+     * Adds a task to the weather save queue to save the weather data to the database.
+     * @param weather the Weather object to save
+     * @param successfulApis a list of the apis that successfully returned weather data
+     * @throws IllegalStateException if the weather save queue has been shut down
+     */
     public void saveDB(Weather weather, List<String> successfulApis) {
         boolean smhi = successfulApis.contains("SMHI");
         boolean yr = successfulApis.contains("YR");
@@ -103,10 +126,27 @@ public class CacheDB {
         weatherSaveQueue.addTask(() -> save(weather, smhi, yr, fmi));
     }
 
+    /**
+     * Adds a task to the weather save queue to save the weather data to the database.
+     * @param weather the Weather object to save
+     * @param smhi true if the smhi api was used, false otherwise
+     * @param yr true if the yr api was used, false otherwise
+     * @param fmi true if the fmi api was used, false otherwise
+     * @throws IllegalStateException if the weather save queue has been shut down
+     */
     public void saveDB(Weather weather, boolean smhi, boolean yr, boolean fmi) {
         weatherSaveQueue.addTask(() -> save(weather, smhi, yr, fmi));
     }
 
+    /**
+     * Saves the weather data to the database.<br>
+     * Creates or updates the reference to the latest weather data for the city and combination of apis used.
+     * @param weather the Weather object to save
+     * @param smhi true if the smhi api was used, false otherwise
+     * @param yr true if the yr api was used, false otherwise
+     * @param fmi true if the fmi api was used, false otherwise
+     * @throws CityNotFoundException if the city is not found in the database
+     */
     private void save(Weather weather, boolean smhi, boolean yr, boolean fmi) {
         long start = System.nanoTime();
         CityEntity cityEntity = cityRepository.findByNameIgnoreCase(weather.getCity().getName())
@@ -133,6 +173,13 @@ public class CacheDB {
         LOG.debug("Time taken to save weather data to database: {} ms", (System.nanoTime() - start) / 1000000);
     }
 
+    /**
+     * Formats the names of the apis used into a comma separated string.
+     * @param smhi true if the smhi api was used, false otherwise
+     * @param yr true if the yr api was used, false otherwise
+     * @param fmi true if the fmi api was used, false otherwise
+     * @return a string containing the names of the apis used
+     */
     private String formatApisUsed(boolean smhi, boolean yr, boolean fmi) {
         List<String> apis = new ArrayList<>();
         if (smhi) apis.add("SMHI");

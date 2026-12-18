@@ -1,5 +1,6 @@
 package com.example.weatherapi.api;
 
+import com.example.weatherapi.exceptions.ApiDisabledException;
 import com.example.weatherapi.ratelimits.YrRateLimiter;
 import com.example.weatherapi.domain.city.City;
 import com.example.weatherapi.domain.weather.Weather;
@@ -24,7 +25,13 @@ import java.util.concurrent.CompletableFuture;
 import static com.example.weatherapi.util.WeatherCodeMapper.mapToWeatherCodeYR;
 import static com.example.weatherapi.util.WeatherMapper.createBaseWeather;
 
-//YrAPI class that handles all the communication with the yr api
+/**
+ * This class handles all the communication with the yr api.<br>
+ * It contains methods for fetching the weather from the yr api and creating the Weather object for the location.
+ *
+ * @author Erik Wallenius
+ * @see <a href="https://github.com/knottem/WeatherApi">Repository Link</a>
+ */
 @Slf4j
 @Component
 public class YrApi {
@@ -46,20 +53,46 @@ public class YrApi {
         this.rateLimiter = rateLimiter;
     }
 
+    /**
+     * Sets the test mode to true or false.
+     * @param isTestMode true if we are in test mode, false otherwise
+     */
     public void setTestMode(boolean isTestMode) {
         this.isTestMode = isTestMode;
     }
 
+    /**
+     * Creates the URI for fetching weather data from the yr api.
+     * @param lon the longitude of the location
+     * @param lat the latitude of the location
+     * @return the URI for the yr api
+     */
     private URI getUriYr(double lon, double lat) {
         return URI.create("https://api.met.no/weatherapi/locationforecast/2.0/compact?lat="
                 + lat + "&lon=" + lon);
     }
 
+    /**
+     * Gets the weather from the yr api asynchronously.
+     * @param city the City object for the location
+     * @return a CompletableFuture containing the Weather object for the location
+     */
     @Async
     public CompletableFuture<Weather> fetchWeatherYrAsync(City city) {
         return CompletableFuture.completedFuture(getWeatherYr(city.getLon(), city.getLat(), city));
     }
 
+    /**
+     * Gets the weather from the yr api. If the location is in the cache, the weather is returned from the cache.<br>
+     * If the location is not in the cache, the weather is fetched from the yr api and added to the cache before being returned.
+     * @param lon the longitude of the location
+     * @param lat the latitude of the location
+     * @param city the City object for the location
+     * @return the Weather object for the location
+     * @throws ApiConnectionException if the connection to the yr api fails
+     * @throws ApiDisabledException if the yr api is disabled
+     * @throws RateLimitExceededException if the rate limit is exceeded
+     */
     public Weather getWeatherYr(double lon, double lat, City city) {
         // First cache check with validation of api status
         Weather weather = weatherApiService.fetchWeatherData("YR", city, false, true, false, true);
@@ -85,14 +118,21 @@ public class YrApi {
             log.debug("YR API call took {} ms", (endTime - startTime) / 1000000);
             return weather;
         } catch (InterruptedException e) {
+            log.error("Rate limiter interrupted for YR API", e);
             Thread.currentThread().interrupt();
             throw new RuntimeException("Rate limiter interrupted", e);
-        } catch (RuntimeException e) {
-            throw new RateLimitExceededException(e.getMessage());
         }
     }
 
-    // The YR API requires a custom User-Agent header, otherwise it will return 403 Forbidden. So we need both our domain and contact info which is provided by the application.properties file.
+    /**
+     * Fetches the weather from the yr api or from a test file, depending on the test mode.<br>
+     * The yr api requires a custom User-Agent header, otherwise it will return 403 Forbidden.
+     * @param lon the longitude of the location
+     * @param lat the latitude of the location
+     * @param city the City object for the location
+     * @return the WeatherYr object for the location
+     * @throws ApiConnectionException if the weather data could not be fetched or parsed
+     */
     private WeatherYr fetchWeatherYr(double lon, double lat, City city) {
         try {
             if (isTestMode) {
@@ -117,13 +157,21 @@ public class YrApi {
 
                 return mapper.readValue(response.body(), WeatherYr.class);
             }
-        } catch (Exception e){
-            log.warn("Could not connect to YR API", e);
+
+        } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+            throw new ApiConnectionException("Request to YR API was interrupted");
+        } catch (Exception e) {
+            log.warn("Could not connect to YR API", e);
             throw new ApiConnectionException("Could not connect to YR API, please contact the site administrator");
         }
     }
 
+    /**
+     * Adds the weather data to the Weather object.
+     * @param weather the Weather object for the location
+     * @param weatherYr the WeatherYr object for the location
+     */
     private void addWeatherDataYr(Weather weather, WeatherYr weatherYr) {
         weatherYr.properties().timeseries().forEach(t -> weather.addWeatherData(t.time(),
                     t.data().instant().details().air_temperature(),
@@ -134,6 +182,12 @@ public class YrApi {
                 getPrecipitationAmount(t)));
     }
 
+    /**
+     * Gets the precipitation amount for the next hour.<br>
+     * If the precipitation amount for the next hour is unavailable, the next 6 or 12 hours are checked instead.
+     * @param t the time series containing the weather data
+     * @return the precipitation amount or -99 if no precipitation data is available
+     */
     private float getPrecipitationAmount(WeatherYr.TimeSeries t) {
         if (t.data().next_1_hours() != null && t.data().next_1_hours().details() != null
                 && t.data().next_1_hours().details().precipitation_amount() != null) {

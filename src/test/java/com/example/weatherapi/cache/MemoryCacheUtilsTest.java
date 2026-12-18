@@ -85,4 +85,16 @@ class MemoryCacheUtilsTest {
         assertEquals(testWeather.getTimestamp(), cachedWeather.getTimestamp());
     }
 
+    @Test
+    void testGetWeatherFromCache_Expired() {
+        testWeather.setTimestamp(ZonedDateTime.now(ZoneOffset.UTC).minusMinutes(61));
+
+        memoryCacheUtils.putWeatherInCache(testKey, testWeather);
+
+        Weather cachedWeather = memoryCacheUtils.getWeatherFromCache(
+                testKey, "TestCity", Collections.emptyList());
+
+        assertNull(cachedWeather, "Expired weather should not be returned from the cache");
+    }
+
 }

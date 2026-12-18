@@ -8,12 +8,12 @@ import com.example.weatherapi.domain.entities.ApiStatus;
 import com.example.weatherapi.domain.weather.Weather;
 import com.example.weatherapi.exceptions.ApiDisabledException;
 import com.example.weatherapi.services.WeatherApiService;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import static com.example.weatherapi.util.SunriseUtil.getSunriseSunset;
 
@@ -35,7 +35,7 @@ public class WeatherApiServiceImpl implements WeatherApiService {
         this.memoryCacheUtils = memoryCacheUtils;
         this.cacheDB = cacheDB;
         this.LOG = LoggerFactory.getLogger(WeatherApiServiceImpl.class);
-        this.objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
+        this.objectMapper = JsonMapper.builder().build();
     }
 
     @Override

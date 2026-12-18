@@ -9,17 +9,16 @@ import com.example.weatherapi.exceptions.ApiConnectionException;
 import com.example.weatherapi.exceptions.RateLimitExceededException;
 import com.example.weatherapi.services.WeatherApiService;
 import com.example.weatherapi.util.HttpUtil;
-import com.fasterxml.jackson.dataformat.xml.XmlMapper;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.dataformat.xml.XmlMapper;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
-import java.net.URL;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.ZoneOffset;
@@ -32,11 +31,13 @@ import java.util.concurrent.CompletableFuture;
 import static com.example.weatherapi.util.DateUtils.generateFutureTimestamp;
 import static com.example.weatherapi.util.WeatherMapper.createBaseWeather;
 
+@Slf4j
 @Component
 public class FmiApi {
 
-    XmlMapper xmlMapper = new XmlMapper();
-    private static final Logger LOG = LoggerFactory.getLogger(FmiApi.class);
+    private final XmlMapper xmlMapper = XmlMapper.builder()
+            .disable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .build();
     private final WeatherApiService weatherApiService;
     private final FmiRateLimiter rateLimiter;
     private boolean isTestMode = false;
@@ -53,14 +54,11 @@ public class FmiApi {
         this.isTestMode = isTestMode;
     }
 
-    private URL getUrlFMI(double lon, double lat, String timestamp) throws IOException {
-        //setting parameters to only get temperature and precipitation since the other parameters are not filled in by the FMI API
-        return new URL("https://opendata.fmi.fi/wfs?service=WFS&version=2.0.0&request=getFeature&storedquery_id=ecmwf::forecast::surface::point::timevaluepair&latlon="
-                + lat +
-                ","
-                + lon +
-                "&endtime=" + timestamp +
-                "&parameters=temperature,precipitation1h,humidity");
+    private URI getUriFMI(double lon, double lat, String timestamp) {
+        return URI.create("https://opendata.fmi.fi/wfs?service=WFS&version=2.0.0&request=getFeature&storedquery_id=ecmwf::forecast::surface::point::timevaluepair&latlon="
+                + lat + "," + lon
+                + "&endtime=" + timestamp
+                + "&parameters=temperature,precipitation1h,humidity");
     }
 
     @Async
@@ -85,19 +83,18 @@ public class FmiApi {
                 return weather;
             }
 
-            LOG.info("Fetching weather data from the FMI API for city: {}", city.getName());
+            log.info("Fetching weather data from the FMI API for city: {}", city.getName());
             WeatherFmi weatherFmi = fetchWeatherFMI(lon, lat, city);
             weather = createBaseWeather(lon, lat, city, "FMI");
             addWeatherDataFmi(weather, weatherFmi);
             weatherApiService.saveWeatherData("FMI", weather, false, false, true);
             long endTime = System.nanoTime();
-            LOG.debug("FMI API call took {} ms for city: {}", (endTime - startTime) / 1000000, city.getName());
+            log.debug("FMI API call took {} ms for city: {}", (endTime - startTime) / 1000000, city.getName());
             return weather;
         } catch (InterruptedException e) {
+            log.error("Failed to fetch or parse FMI weather data", e);
             Thread.currentThread().interrupt();
             throw new RuntimeException("Rate limiter interrupted", e);
-        } catch (RuntimeException e) {
-            throw new RateLimitExceededException(e.getMessage());
         }
     }
 
@@ -108,7 +105,7 @@ public class FmiApi {
                 String cityName = city.getName().toLowerCase();
                 if (cityName.equals("rågsved")) cityName = "rågsvedexample-10days-2.xml";
                 if (cityName.equals("stockholm")) cityName = "stockholmExample-2.xml";
-                LOG.info("Using test data for FMI: {}", cityName);
+                log.info("Using test data for FMI: {}", cityName);
 
                 String resourcePath = "weatherexamples/fmi/" + cityName;
                 try (InputStream inputStream = getClass().getClassLoader().getResourceAsStream(resourcePath)) {
@@ -118,9 +115,8 @@ public class FmiApi {
                     xmlContent = new Scanner(inputStream, StandardCharsets.UTF_8).useDelimiter("\\A").next();
                 }
             } else {
-                URI uri = getUrlFMI(lon, lat,
-                        generateFutureTimestamp(ZonedDateTime.now(ZoneOffset.UTC), 9))
-                        .toURI();
+                URI uri = getUriFMI(lon, lat,
+                        generateFutureTimestamp(ZonedDateTime.now(ZoneOffset.UTC), 9));
                 HttpResponse<String> response = HttpUtil.getContentFromUrl(uri);
 
                 if (response.statusCode() != 200) {
@@ -132,7 +128,7 @@ public class FmiApi {
             xmlContent = parseXml(xmlContent);
             return xmlMapper.readValue(xmlContent, WeatherFmi.class);
         } catch (Exception e) {
-            LOG.error("Could not connect to FMI API");
+            log.error("Could not connect to FMI API");
             throw new ApiConnectionException("Could not connect to FMI API, please contact the site administrator");
         }
     }

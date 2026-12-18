@@ -6,14 +6,15 @@ import com.example.weatherapi.domain.UserRole;
 import com.example.weatherapi.domain.dto.CityDto;
 import com.example.weatherapi.domain.entities.AuthEntity;
 import com.example.weatherapi.domain.entities.CityEntity;
-import com.google.testing.junit.testparameterinjector.junit5.TestParameterInjectorTest;
-import com.google.testing.junit.testparameterinjector.junit5.TestParameters;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import io.restassured.RestAssured;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.*;
@@ -34,6 +35,7 @@ import static org.hamcrest.Matchers.*;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
+@AutoConfigureTestRestTemplate
 class CityEntityControllerTests {
 
     @LocalServerPort
@@ -528,11 +530,13 @@ class CityEntityControllerTests {
     }
 
     // Test Case 25: Search City should return correct closest City
-    @TestParameterInjectorTest
-    @TestParameters("{city: 'Stockholm', lat: 59.33, lon: 18.07}")
-    @TestParameters("{city: 'Vimmerby', lat: 57.66, lon: 15.85}")
-    @TestParameters("{city: 'Rågsved', lat: 59.25, lon: 18.03}")
-    @TestParameters("{city: 'Göteborg', lat: 57.707, lon: 11.96}")
+    @ParameterizedTest
+    @CsvSource({
+            "Stockholm, 59.33, 18.07",
+            "Vimmerby, 57.66, 15.85",
+            "Rågsved, 59.25, 18.03",
+            "Göteborg, 57.707, 11.96"
+    })
     void searchCity_ShouldReturnClosestCity(String city, double lat, double lon) {
         ResponseEntity<City> response = restTemplate.postForEntity("http://localhost:" + port + endpoint + "/search",
                 new HttpEntity<>(CitySearchRequest.builder().lat(lat).lon(lon).build()),

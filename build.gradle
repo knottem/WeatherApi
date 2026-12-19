@@ -184,3 +184,8 @@ tasks.register('printVersion') {
 		println project.version
 	}
 }
+
+tasks.withType(Javadoc).configureEach {
+	options.memberLevel = JavadocMemberLevel.PRIVATE
+	options.encoding = 'UTF-8'
+}

@@ -13,6 +13,15 @@ import java.util.List;
 
 import static com.example.weatherapi.util.AuthMapper.toEntity;
 
+/**
+ * Implementation of AuthService responsible for managing users in the database
+ * using the AuthRepository.
+ *
+ * @author Erik Wallenius
+ * @see AuthService
+ * @see AuthRepository
+ * @see <a href="https://github.com/knottem/WeatherApi">Repository Link</a>
+ */
 @Service
 public class AuthServiceImpl implements AuthService {
 

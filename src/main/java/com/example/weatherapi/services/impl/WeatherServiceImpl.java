@@ -11,10 +11,10 @@ import com.example.weatherapi.domain.entities.ApiStatus;
 import com.example.weatherapi.domain.weather.Weather;
 import com.example.weatherapi.exceptions.*;
 import com.example.weatherapi.services.CityService;
+import com.example.weatherapi.services.WeatherApiService;
 import com.example.weatherapi.services.WeatherService;
 import com.example.weatherapi.util.DataStructures;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -38,6 +38,23 @@ import static com.example.weatherapi.util.CityMapper.toModel;
 import static com.example.weatherapi.util.SunriseUtil.getSunriseSunset;
 import static com.example.weatherapi.util.WeatherValidation.validateApis;
 
+/**
+ * Implementation of WeatherService responsible for fetching, merging and caching
+ * weather forecasts from multiple weather apis.<br>
+ * Weather data is fetched asynchronously and merged based on matching forecast timestamps.
+ * <p>
+ * A separate lock is used for each cache key to prevent multiple concurrent requests
+ * from fetching the same weather data unnecessarily.
+ *
+ * @author Erik Wallenius
+ * @see WeatherService
+ * @see WeatherApiService
+ * @see DataStructures
+ * @see MemoryCacheUtils
+ * @see CacheDB
+ * @see <a href="https://github.com/knottem/WeatherApi">Repository Link</a>
+ */
+@Slf4j
 @Service
 public class WeatherServiceImpl implements WeatherService {
 
@@ -46,9 +63,14 @@ public class WeatherServiceImpl implements WeatherService {
     private final SmhiApi smhiApi;
     private final YrApi yrApi;
     private final CacheDB cacheDB;
-    private final Logger log;
     private final MemoryCacheUtils memoryCacheUtils;
+
+    /**
+     * Stores a lock for each cache key to prevent concurrent requests from fetching
+     * the same weather data for the same city and combination of apis.
+     */
     private final ConcurrentHashMap<String, Lock> locks = new ConcurrentHashMap<>();
+
     private final ApiStatusCache apiStatusCache;
 
     private static final String TEMPERATURE = "temperature";
@@ -61,6 +83,10 @@ public class WeatherServiceImpl implements WeatherService {
     public static final String API_FMI = "FMI";
     List<String> allAvailableApis = List.of(API_SMHI, API_YR, API_FMI);
 
+    /**
+     * Represents a missing or invalid weather measurement that should be ignored
+     * when adding measurements to an existing forecast timestamp.
+     */
     private static final float INVALID_VALUE = -99f;
 
     @Autowired
@@ -79,7 +105,6 @@ public class WeatherServiceImpl implements WeatherService {
         this.cacheDB = cacheDB;
         this.memoryCacheUtils = memoryCacheUtils;
         this.apiStatusCache = apiStatusCache;
-        this.log = LoggerFactory.getLogger(WeatherServiceImpl.class);
     }
 
     @Override
@@ -96,6 +121,19 @@ public class WeatherServiceImpl implements WeatherService {
         return new ResponseEntity<>(getWeatherMergedCustomApis(cityName.toLowerCase(), enabledApis), headers, HttpStatus.OK);
     }
 
+    /**
+     * Gets the merged weather forecast for the specified city using all enabled weather apis.<br>
+     * If no valid cached weather data is found, a lock is acquired for the cache key.
+     * The cache is checked again after acquiring the lock to prevent duplicate api requests.
+     * @param cityName the name of the city
+     * @return the merged Weather object for the city
+     * @throws CityNotFoundException if the city is not found in the database
+     * @throws ApiDisabledException if all weather apis are disabled
+     * @throws RateLimitExceededException if the only enabled api exceeds its rate limit
+     * @throws MultipleRateLimitExceededException if all enabled apis exceed their rate limits
+     * @throws WeatherNotFilledException if no weather data could be retrieved due to fetching failures
+     * @throws InvalidApiUsageException if an unsupported api or an invalid combination of apis is requested
+     */
     public Weather getWeatherMerged(String cityName) {
 
         List<String> enabledApis = apiStatusCache.getAllApiStatuses().stream()
@@ -106,6 +144,8 @@ public class WeatherServiceImpl implements WeatherService {
         if(enabledApis.isEmpty()){
             throw new ApiDisabledException("All apis are disabled");
         }
+
+        validateApis(enabledApis, apiStatusCache);
 
         String key;
         if (isAllApisEnabled(enabledApis)) {
@@ -122,7 +162,7 @@ public class WeatherServiceImpl implements WeatherService {
         log.debug("Thread attempting to acquire lock for City: {}", cityName);
 
         // Keep locks cached (bounded city set → small fixed map) makes a tiny difference in response time
-        Lock lock = locks.computeIfAbsent(key, k -> new ReentrantLock());
+        Lock lock = locks.computeIfAbsent(key, _ -> new ReentrantLock());
         lock.lock();
 
         try {
@@ -141,12 +181,36 @@ public class WeatherServiceImpl implements WeatherService {
         }
     }
 
+    /**
+     * Gets the weather forecast for the specified city using a custom selection of weather apis.<br>
+     * The api names are converted to uppercase, sorted alphabetically and validated
+     * before retrieving the weather data.
+     * <p>
+     * If no apis are specified, the request is forwarded to {@link #getWeatherMerged(String)}.
+     * Requests containing all enabled apis also use the default merged forecast when
+     * no matching cached weather data is found.
+     * @param cityName the name of the city
+     * @param enabledApis a list containing the names of the requested weather apis
+     * @return the Weather object for the city
+     * @throws CityNotFoundException if city is not found in the database
+     * @throws InvalidApiUsageException if an unsupported api or an invalid combination of apis is requested
+     * @throws ApiDisabledException if a requested api is disabled or all weather apis are disabled
+     * @throws ApiConnectionException if a request to an individual weather api fails
+     * @throws RateLimitExceededException if an individually requested api exceeds its rate limit
+     * @throws MultipleRateLimitExceededException if all requested apis exceed their rate limits
+     * @throws WeatherNotFilledException if no weather data could be retrieved due to fetching failures
+     */
     public Weather getWeatherMergedCustomApis(String cityName, List<String> enabledApis) {
         if(enabledApis == null || enabledApis.isEmpty()) {
             return getWeatherMerged(cityName);
         }
 
-        enabledApis = enabledApis.stream().map(String::toUpperCase).sorted().toList();
+        enabledApis = enabledApis.stream()
+                .map(String::toUpperCase)
+                .distinct()
+                .sorted()
+                .toList();
+
         String key = getKey(cityName, enabledApis);
 
         List<String> allActiveApis = validateApis(enabledApis, apiStatusCache);
@@ -185,6 +249,20 @@ public class WeatherServiceImpl implements WeatherService {
         }
     }
 
+    /**
+     * Fetches and merges weather data from the enabled weather apis.<br>
+     * Forecast timestamps without a valid weather code are removed before caching.
+     * If more than one api successfully returns weather data, the merged forecast
+     * is added to the database save queue.
+     * <p>
+     * Sunrise and sunset times are calculated before the weather data is added to the memory cache.
+     * @param enabledApis a list containing the names of the enabled weather apis
+     * @param key the cache key for the weather data
+     * @param city the City object for the location
+     * @return the merged Weather object for the city
+     * @throws RateLimitExceededException if the request fails due to rate limiting
+     * @throws WeatherNotFilledException if no weather data could be retrieved due to fetching failures
+     */
     private Weather processAndCacheWeather(List<String> enabledApis, String key, City city) {
 
         DataStructures dataStructures = new DataStructures();
@@ -204,15 +282,44 @@ public class WeatherServiceImpl implements WeatherService {
         return mergedWeather;
     }
 
-    private Weather getWeatherSingleApi(City city, String s) {
-        if(s.equalsIgnoreCase(API_SMHI)){
+    /**
+     * Gets the weather forecast for the specified city from a single weather api.<br>
+     * Only the smhi and yr apis can be requested individually.
+     * @param city the City object for the location
+     * @param apiName the name of the weather api
+     * @return the Weather object for the city
+     * @throws InvalidApiUsageException if the specified api is not supported
+     * @throws ApiConnectionException if the weather data could not be fetched or parsed
+     * @throws ApiDisabledException if the specified api is disabled
+     * @throws RateLimitExceededException if the rate limit is exceeded
+     */
+    private Weather getWeatherSingleApi(City city, String apiName) {
+        if(apiName.equalsIgnoreCase(API_SMHI)){
             return smhiApi.getWeatherSmhi(city.getLon(), city.getLat(), city);
-        } else if(s.equalsIgnoreCase(API_YR)){
+        } else if(apiName.equalsIgnoreCase(API_YR)){
             return yrApi.getWeatherYr(city.getLon(), city.getLat(), city);
         }
-        throw new InvalidApiUsageException("Unsupported API:" + s);
+        throw new InvalidApiUsageException("Unsupported API:" + apiName);
     }
 
+    /**
+     * Fetches weather data asynchronously from the enabled weather apis and merges
+     * the results based on matching forecast timestamps.<br>
+     * The fmi request runs concurrently with the other requests, but its data is
+     * processed after at least one of the smhi or yr processing tasks has completed.
+     * <p>
+     * Once all requests have been processed, the averages are calculated and the
+     * weather measurements are rounded to one decimal place.
+     * The oldest timestamp from the successful api responses is used as the timestamp
+     * of the merged Weather object.
+     * @param city the City object for the location
+     * @param enabledApis a list containing the names of the enabled weather apis
+     * @param dataStructures the data structures used to merge the weather data
+     * @return the merged Weather object for the city
+     * @throws RateLimitExceededException if the only enabled api exceeds its rate limit
+     * @throws MultipleRateLimitExceededException if all enabled apis exceed their rate limits
+     * @throws WeatherNotFilledException if no weather data could be retrieved due to fetching failures
+     */
     private Weather fetchWeatherData(City city, List<String> enabledApis, DataStructures dataStructures) throws WeatherNotFilledException {
 
         List<CompletableFuture<Void>> futures = new ArrayList<>();
@@ -254,7 +361,7 @@ public class WeatherServiceImpl implements WeatherService {
             CompletableFuture<Weather> fmiWeatherFuture = fmiApi.fetchWeatherFmiAsync(city);
             CompletableFuture<Void> fmi = CompletableFuture.anyOf(
                     futures.toArray(new CompletableFuture<?>[0])
-            ).thenCompose(v -> fetchAndProcessWeatherData(
+            ).thenCompose(_ -> fetchAndProcessWeatherData(
                     API_FMI,
                     fmiWeatherFuture.thenApply(weather -> {
                         apiTimestamps.add(weather.getTimestamp());
@@ -275,29 +382,6 @@ public class WeatherServiceImpl implements WeatherService {
             handleApiFailures(failedApis, enabledApis);
         }
 
-        if (dataStructures.mergedWeatherData().isEmpty()) {
-            if (enabledApis.size() == 1 && failedApis.size() == 1 && failedApis.containsKey(enabledApis.get(0))) {
-                // Single API request and it failed; rethrow the original exception
-                Throwable originalException = failedApis.values().iterator().next();
-                if (originalException instanceof RateLimitExceededException) {
-                    throw (RateLimitExceededException) originalException;
-                } else {
-                    throw new WeatherNotFilledException("Failed to fetch weather data for " + enabledApis + ".");
-                }
-            } else if (enabledApis.size() == failedApis.size() && failedApis.values().stream().allMatch(e -> e instanceof RateLimitExceededException)) {
-                // All APIs hit rate limits
-                throw new RateLimitExceededException(
-                        "All requested APIs hit rate limits: " + failedApis.keySet()
-                );
-            } else {
-                // General failure
-                throw new WeatherNotFilledException(
-                        "Could not connect to any weather API. Failed APIs: " + failedApis.keySet() +
-                                ". API Status: " + apiStatusCache.getApiStatus()
-                );
-            }
-        }
-
         calculateAverages(dataStructures.mergedWeatherData(), dataStructures.updateCountMap());
         setScaleWeatherData(dataStructures.mergedWeatherData());
 
@@ -314,6 +398,19 @@ public class WeatherServiceImpl implements WeatherService {
                 .build();
     }
 
+    /**
+     * Processes the weather data returned asynchronously by a weather api.<br>
+     * Successfully retrieved weather data is merged with the existing weather data
+     * and the api is added to the list of successful apis.
+     * Failed api requests are recorded together with their corresponding exceptions.
+     * @param apiName the name of the weather api
+     * @param weatherFuture the CompletableFuture containing the weather data
+     * @param mergedWeatherData the merged weather data grouped by forecast timestamp
+     * @param updateCountMap the number of updates for each weather attribute and timestamp
+     * @param successfulApis the list of apis that successfully returned weather data
+     * @param failedApis the map containing failed apis and their corresponding exceptions
+     * @return a CompletableFuture that completes when the weather data has been processed
+     */
     private CompletableFuture<Void> fetchAndProcessWeatherData(
             String apiName,
             CompletableFuture<Weather> weatherFuture,
@@ -340,6 +437,23 @@ public class WeatherServiceImpl implements WeatherService {
                 }).join());
     }
 
+    /**
+     * Merges weather data from a weather api with the existing weather data
+     * based on matching forecast timestamps.<br>
+     * Temperature, precipitation, wind speed and humidity are added together
+     * and their update counts are increased for later average calculations.
+     * Wind direction and weather codes are handled separately.
+     * <p>
+     * New forecast timestamps can only be added by the smhi and yr apis.
+     * The fmi api can only contribute to existing forecast timestamps.
+     * <p>
+     * This method is synchronized to prevent multiple threads from modifying
+     * the merged weather data simultaneously.
+     * @param newData the weather data returned by the weather api
+     * @param api the name of the weather api
+     * @param mergedWeatherData the existing weather data grouped by forecast timestamp
+     * @param updateCountMap the number of updates for each weather attribute and timestamp
+     */
     private synchronized void mergeWeatherDataIntoMergedData(
             Map<ZonedDateTime, Weather.WeatherData> newData,
             String api,
@@ -400,6 +514,17 @@ public class WeatherServiceImpl implements WeatherService {
                 (newDataCount.get() > 0 && mergedDataCount.get() == 0) ? "Added" : "Merged",  api);
     }
 
+    /**
+     * Adds a new weather measurement to the existing value and increases the update count
+     * for the specified weather attribute and timestamp.<br>
+     * New measurements containing {@link #INVALID_VALUE} are ignored.
+     * @param newDataValue the new weather measurement
+     * @param setter the setter used to update the weather measurement
+     * @param existingValue the existing value of the weather measurement
+     * @param key the forecast timestamp
+     * @param fieldName the name of the weather attribute
+     * @param updateCountMap the number of updates for each weather attribute and timestamp
+     */
     private void updateDataField(
             float newDataValue,
             Consumer<Float> setter,
@@ -414,6 +539,15 @@ public class WeatherServiceImpl implements WeatherService {
         }
     }
 
+    /**
+     * Determines which weather code to use when merging weather data.<br>
+     * Weather codes from the smhi api take priority over other weather codes.
+     * Otherwise, the existing weather code is kept if it is valid.
+     * @param api the name of the weather api
+     * @param existingData the existing weather data for the forecast timestamp
+     * @param newDataItem the new weather data for the forecast timestamp
+     * @return the weather code to use for the forecast timestamp
+     */
     private int determineWeatherCode(
             String api, Weather.WeatherData existingData, Weather.WeatherData newDataItem) {
         if (api.equals(API_SMHI)) {
@@ -423,18 +557,40 @@ public class WeatherServiceImpl implements WeatherService {
         }
     }
 
+    /**
+     * Increases the update count for the specified weather attribute and forecast timestamp.<br>
+     * The update count is used when calculating the average weather measurements.
+     * @param key the forecast timestamp
+     * @param attribute the name of the weather attribute
+     * @param updateCountMap the number of updates for each weather attribute and timestamp
+     */
     private void updateCount(ZonedDateTime key, String attribute, Map<String, Map<ZonedDateTime, Map<String, Integer>>> updateCountMap) {
-        updateCountMap.computeIfAbsent(attribute, k -> new ConcurrentHashMap<>())
-                .computeIfAbsent(key, k -> new ConcurrentHashMap<>())
+        updateCountMap.computeIfAbsent(attribute, _ -> new ConcurrentHashMap<>())
+                .computeIfAbsent(key, _ -> new ConcurrentHashMap<>())
                 .merge(attribute, 1, Integer::sum);
     }
 
+    /**
+     * Gets the update count for the specified weather attribute and forecast timestamp.
+     * @param key the forecast timestamp
+     * @param attribute the name of the weather attribute
+     * @param updateCountMap the number of updates for each weather attribute and timestamp
+     * @return the update count or 1 if no update count is found
+     */
     private int getUpdateCount(ZonedDateTime key, String attribute, Map<String, Map<ZonedDateTime, Map<String, Integer>>> updateCountMap) {
         return updateCountMap.getOrDefault(attribute, Collections.emptyMap())
                 .getOrDefault(key, Collections.emptyMap())
                 .getOrDefault(attribute, 1);
     }
 
+    /**
+     * Calculates the average temperature, wind speed, precipitation and humidity
+     * for each forecast timestamp.<br>
+     * Each weather attribute is divided by its individual update count to account
+     * for missing measurements from the weather apis.
+     * @param mergedWeatherData the merged weather data grouped by forecast timestamp
+     * @param updateCountMap the number of updates for each weather attribute and timestamp
+     */
     private void calculateAverages(Map<ZonedDateTime, Weather.WeatherData> mergedWeatherData, Map<String, Map<ZonedDateTime, Map<String, Integer>>> updateCountMap) {
         for (Map.Entry<ZonedDateTime, Weather.WeatherData> entry : mergedWeatherData.entrySet()) {
             ZonedDateTime key = entry.getKey();
@@ -448,6 +604,17 @@ public class WeatherServiceImpl implements WeatherService {
         }
     }
 
+    /**
+     * Calculates the average of two wind directions using Cartesian coordinates.<br>
+     * The wind directions are converted into vectors and added together before
+     * being converted back into degrees.
+     * <p>
+     * This allows wind directions close to 0 and 360 degrees to be averaged correctly.
+     * For example, the average of 350 and 10 degrees is 0 degrees.
+     * @param existingWindDirection the existing wind direction in degrees
+     * @param newDataWindDirection the new wind direction in degrees
+     * @return the average wind direction in degrees
+     */
     private float getAvgWindDirection(float existingWindDirection, float newDataWindDirection) {
         // Convert wind directions to Cartesian coordinates
         double existingX = Math.cos(Math.toRadians(existingWindDirection));
@@ -467,8 +634,12 @@ public class WeatherServiceImpl implements WeatherService {
         return avgWindDirection;
     }
 
-
-        private void setScaleWeatherData(Map<ZonedDateTime, Weather.WeatherData> mergedWeatherData){
+    /**
+     * Rounds the temperature, wind direction, wind speed, precipitation and humidity
+     * to one decimal place using the HALF_UP rounding mode.
+     * @param mergedWeatherData the merged weather data grouped by forecast timestamp
+     */
+    private void setScaleWeatherData(Map<ZonedDateTime, Weather.WeatherData> mergedWeatherData){
         for (Map.Entry<ZonedDateTime, Weather.WeatherData> entry : mergedWeatherData.entrySet()) {
             Weather.WeatherData weatherData = entry.getValue();
             weatherData.setTemperature(BigDecimal.valueOf(weatherData.getTemperature()).setScale(1, RoundingMode.HALF_UP).floatValue());
@@ -479,6 +650,16 @@ public class WeatherServiceImpl implements WeatherService {
         }
     }
 
+    /**
+     * Creates a message containing the city name and the weather apis that
+     * successfully returned weather data.<br>
+     * The api names are sorted alphabetically before being added to the message.
+     * <p>
+     * Example: Merged weather for Stockholm from FMI, SMHI and YR
+     * @param city the City object for the location
+     * @param successfulApis the list of apis that successfully returned weather data
+     * @return the message describing the merged weather forecast
+     */
     private String createMessage(City city, List<String> successfulApis){
         List<String> sortedApis = new ArrayList<>(successfulApis);
         Collections.sort(sortedApis);
@@ -498,14 +679,42 @@ public class WeatherServiceImpl implements WeatherService {
         return messageBuilder.toString();
     }
 
+    /**
+     * Checks whether all available weather apis are enabled.
+     * @param allActiveApis a list containing the names of the active weather apis
+     * @return true if all available weather apis are enabled, false otherwise
+     */
     private boolean isAllApisEnabled(List<String> allActiveApis) {
         return new HashSet<>(allActiveApis).equals(new HashSet<>(allAvailableApis));
     }
 
+    /**
+     * Generates a cache key by combining the lowercase city name with the
+     * specified api names separated by underscores.
+     * <p>
+     * Examples:
+     * <ul>
+     *     <li>stockholmSMHI</li>
+     *     <li>stockholmFMI_YR</li>
+     * </ul>
+     * @param cityName the name of the city
+     * @param enabledApis the sorted list of weather api names
+     * @return the cache key for the weather data
+     */
     private String getKey(String cityName, List<String> enabledApis){
         return cityName.toLowerCase() + String.join("_", enabledApis);
     }
 
+    /**
+     * Handles failed weather api requests when no weather data has been retrieved.<br>
+     * Determines which exception to throw based on the number of requested apis
+     * and the exceptions returned by the failed requests.
+     * @param failedApis the map containing failed apis and their corresponding exceptions
+     * @param enabledApis a list containing the names of the requested weather apis
+     * @throws RateLimitExceededException if the only requested api exceeds its rate limit
+     * @throws MultipleRateLimitExceededException if all requested apis exceed their rate limits
+     * @throws WeatherNotFilledException if no weather data could be retrieved due to other failures
+     */
     private void handleApiFailures(Map<String, Throwable> failedApis, List<String> enabledApis) {
             if (enabledApis.size() == 1 && failedApis.size() == 1 && failedApis.containsKey(enabledApis.get(0))) {
                 Throwable originalException = failedApis.values().iterator().next();

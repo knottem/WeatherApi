@@ -21,6 +21,12 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+/**
+ * Controller that handles requests related to city management and city searches.
+ *
+ * @author Erik Wallenius
+ * @see <a href="https://github.com/knottem/WeatherApi">Repository Link</a>
+ */
 @RestController
 @RequestMapping(path ="/city")
 @Tag(name = "City", description = "City management endpoints")
@@ -34,7 +40,7 @@ public class CityController {
 
     @Operation(summary = "Get a city by name")
     @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Successfully retrieved a city data", content =
+            @ApiResponse(responseCode = "200", description = "Successfully retrieved city data", content =
                     @Content(schema = @Schema(implementation = CityEntity.class))),
             @ApiResponse(responseCode = "401", description = "Unauthorized", content = @Content),
             @ApiResponse(responseCode = "404", description = "No City was found", content =

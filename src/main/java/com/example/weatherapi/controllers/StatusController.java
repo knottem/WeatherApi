@@ -14,6 +14,12 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * Controller that handles requests for the status of the external weather apis.
+ *
+ * @author Erik Wallenius
+ * @see <a href="https://github.com/knottem/WeatherApi">Repository Link</a>
+ */
 @RestController
 @RequestMapping(path = "/status")
 @Tag(name = "Status", description = "Status endpoint")
@@ -26,8 +32,8 @@ public class StatusController {
     }
 
     @Operation(
-            summary = "Get Status of all APis",
-            description = "Returns the status of all the apis that are used for this api"
+            summary = "Get the status of all weather APIs",
+            description = "Returns the status of all external weather APIs."
     )
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successfully retrieved status data", content = @Content(schema = @Schema(implementation = ApiStatusResponse.class))),

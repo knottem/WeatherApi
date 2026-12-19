@@ -3,9 +3,19 @@ package com.example.weatherapi.ratelimits;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-// https://developer.yr.no/doc/TermsOfService/
-// Yr API rate limiter
-// Yr only requires Anything over 20 requests/seconds per application(total) to be approved by them.
+/**
+ * Rate limiter for the yr api.<br>
+ * YR requires a special agreement for applications exceeding 20 requests per second.
+ * This limit applies to the combined traffic from all instances of the application.
+ * <p>
+ * The default configuration allows 1,000 requests per 5 minutes and 10,000 requests per day.
+ * The rate limits can be configured through the application.properties file.
+ *
+ * @author Erik Wallenius
+ * @see RateLimiter
+ * @see <a href="https://developer.yr.no/doc/TermsOfService/">YR Terms of Service</a>
+ * @see <a href="https://github.com/knottem/WeatherApi">Repository Link</a>
+ */
 @Component
 public class YrRateLimiter extends RateLimiter {
 

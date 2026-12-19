@@ -8,8 +8,7 @@ import com.example.weatherapi.domain.entities.ApiStatus;
 import com.example.weatherapi.domain.weather.Weather;
 import com.example.weatherapi.exceptions.ApiDisabledException;
 import com.example.weatherapi.services.WeatherApiService;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
@@ -17,6 +16,19 @@ import tools.jackson.databind.json.JsonMapper;
 
 import static com.example.weatherapi.util.SunriseUtil.getSunriseSunset;
 
+/**
+ * Implementation of WeatherApiService responsible for managing cached weather data
+ * from individual weather apis.<br>
+ * Handles api status validation, memory caching and asynchronous database saves.
+ *
+ * @author Erik Wallenius
+ * @see WeatherApiService
+ * @see ApiStatusCache
+ * @see MemoryCacheUtils
+ * @see CacheDB
+ * @see <a href="https://github.com/knottem/WeatherApi">Repository Link</a>
+ */
+@Slf4j
 @Service
 public class WeatherApiServiceImpl implements WeatherApiService {
 
@@ -24,7 +36,6 @@ public class WeatherApiServiceImpl implements WeatherApiService {
     private final MemoryCacheUtils memoryCacheUtils;
     private final CacheDB cacheDB;
     private final ObjectMapper objectMapper;
-    private final Logger LOG;
 
     @Autowired
     public WeatherApiServiceImpl(
@@ -34,7 +45,6 @@ public class WeatherApiServiceImpl implements WeatherApiService {
         this.apiStatusCache = apiStatusCache;
         this.memoryCacheUtils = memoryCacheUtils;
         this.cacheDB = cacheDB;
-        this.LOG = LoggerFactory.getLogger(WeatherApiServiceImpl.class);
         this.objectMapper = JsonMapper.builder().build();
     }
 
@@ -51,7 +61,7 @@ public class WeatherApiServiceImpl implements WeatherApiService {
         if (validateApiStatus) {
             ApiStatus apiStatus = apiStatusCache.getApiStatus(apiUpper);
             if (apiStatus == null || !apiStatus.isActive()) {
-                LOG.warn("{} API is currently inactive", apiUpper);
+                log.warn("{} API is currently inactive", apiUpper);
                 throw new ApiDisabledException(apiUpper + " API is currently inactive");
             }
         }
@@ -67,6 +77,14 @@ public class WeatherApiServiceImpl implements WeatherApiService {
         memoryCacheUtils.putWeatherInCache(key, objectMapper.convertValue(weather, Weather.class));
     }
 
+    /**
+     * Generates a cache key by combining the lowercase city name with the uppercase api name.
+     * <p>
+     * Example: stockholmSMHI
+     * @param city the City object for the location
+     * @param apiName the name of the weather api
+     * @return the cache key for the weather data
+     */
     private String getKey(City city, String apiName) {
         return city.getName().toLowerCase() + apiName.toUpperCase();
     }

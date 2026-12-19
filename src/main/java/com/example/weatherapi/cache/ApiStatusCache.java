@@ -14,6 +14,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
+/**
+ * This class handles the caching of the api statuses.<br>
+ * The api statuses are fetched from the database and cached in memory for 10 seconds.
+ *
+ * @author Erik Wallenius
+ * @see <a href="https://github.com/knottem/WeatherApi">Repository Link</a>
+ */
 @Component
 public class ApiStatusCache {
 
@@ -30,6 +37,11 @@ public class ApiStatusCache {
                 .build();
     }
 
+    /**
+     * Gets all api statuses from the cache.<br>
+     * If the cache is empty or has expired, the api statuses are fetched from the database.
+     * @return a list of all ApiStatus objects
+     */
     public List<ApiStatus> getAllApiStatuses() {
         return apiStatusCache.get("apiStatus", key -> {
             log.debug("Fetching API status from the database");
@@ -37,6 +49,10 @@ public class ApiStatusCache {
         });
     }
 
+    /**
+     * Gets the status of all apis.
+     * @return a map containing the api names and whether they are active
+     */
     public Map<String, Boolean> getApiStatus() {
         Map<String, Boolean> apiStatusMap = new HashMap<>();
         List<ApiStatus> apiStatusList = getAllApiStatuses();
@@ -46,6 +62,11 @@ public class ApiStatusCache {
         return apiStatusMap;
     }
 
+    /**
+     * Gets the status of the specified api. The api name is case-insensitive.
+     * @param apiName the name of the api
+     * @return the ApiStatus object for the specified api or null if the api is not found
+     */
     public ApiStatus getApiStatus(String apiName) {
         return getAllApiStatuses().stream()
                 .filter(s -> apiName.equalsIgnoreCase(s.getApiName()))
@@ -53,6 +74,9 @@ public class ApiStatusCache {
                 .orElse(null);
     }
 
+    /**
+     * Removes all api statuses from the cache.
+     */
     public void invalidateCache() {
         apiStatusCache.invalidateAll();
     }

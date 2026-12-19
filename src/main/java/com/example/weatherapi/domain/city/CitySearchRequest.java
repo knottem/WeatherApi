@@ -11,7 +11,10 @@ import lombok.Builder;
  * This record is used to encapsulate the latitude and longitude parameters required for the search.
  * <p>
  * The latitude must be between 55 and 71 degrees, and the longitude must be between 4 and 32 degrees.
- * </p>
+ *
+ * @param lat the latitude of the location
+ * @param lon the longitude of the location
+ *
  * @author Erik Wallenius
  * @see <a href="https://github.com/knottem/WeatherApi">Repository Link</a>
  */

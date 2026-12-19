@@ -2,8 +2,7 @@ package com.example.weatherapi.controllers;
 
 
 import com.example.weatherapi.domain.weather.Weather;
-import com.example.weatherapi.exceptions.ApiConnectionException;
-import com.example.weatherapi.exceptions.CityNotFoundException;
+import com.example.weatherapi.exceptions.*;
 import com.example.weatherapi.services.WeatherService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -19,7 +18,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * Controller that handles the requests to the api, redirects the requests to the service layer
+ * Controller that handles requests for weather data from one or more weather apis.
  *
  * @author Erik Wallenius
  * @see <a href="https://github.com/knottem/WeatherApi">Repository Link</a>
@@ -42,15 +41,19 @@ public class WeatherController {
      * <p>
      * Example requests:
      * <ul>
-     *     <li>GET /v1/weather/stockholm — uses all available APIs (FMI, SMHI, YR)</li>
-     *     <li>GET /v1/weather/stockholm?apis=fmi,smhi — uses only the specified APIs</li>
+     *    <li>GET /api/v1/weather/stockholm — uses all available APIs (FMI, SMHI, YR)</li>
+     *    <li>GET /api/v1/weather/stockholm?apis=fmi,smhi — uses only the specified APIs</li>
      * </ul>
      *
      * @param city the name of the city to retrieve weather data for
      * @param apis optional list of APIs to query (e.g., fmi, smhi, yr); if omitted, all will be used
      * @return the merged weather data for the specified city
-     * @throws ApiConnectionException if all selected APIs are unavailable
      * @throws CityNotFoundException if the city is not found in the database
+     * @throws InvalidApiUsageException if the requested combination of APIs is invalid
+     * @throws ApiDisabledException if a requested API is disabled or all APIs are disabled
+     * @throws WeatherNotFilledException if no weather data could be retrieved due to fetching failures
+     * @throws RateLimitExceededException if the rate limit is exceeded
+     * @throws MultipleRateLimitExceededException if multiple requested APIs exceed their rate limits
      */
     @Operation(
             summary = "Get weather by city",

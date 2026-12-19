@@ -6,6 +6,13 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
 
+/**
+ * Repository for managing users and their authentication details in the database.
+ *
+ * @author Erik Wallenius
+ * @see AuthEntity
+ * @see <a href="https://github.com/knottem/WeatherApi">Repository Link</a>
+ */
 @Repository
 public interface AuthRepository extends JpaRepository<AuthEntity, Integer> {
     Optional<AuthEntity> findByUsername(String username);

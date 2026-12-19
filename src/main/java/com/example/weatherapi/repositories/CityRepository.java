@@ -7,6 +7,13 @@ import org.springframework.stereotype.Repository;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * Repository for managing cities and their geographical coordinates in the database.
+ *
+ * @author Erik Wallenius
+ * @see CityEntity
+ * @see <a href="https://github.com/knottem/WeatherApi">Repository Link</a>
+ */
 @Repository
 public interface CityRepository extends JpaRepository<CityEntity, String> {
 

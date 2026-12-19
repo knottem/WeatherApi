@@ -22,7 +22,7 @@ public class DateUtils {
      * The resulting timestamp is rounded down to the beginning of the hour
      * by setting minutes, seconds, and nanoseconds to zero.
      *
-     * @param zonedDateTime the date and time to use as the starting point
+     * @param zonedDateTime the UTC date and time to use as the starting point
      * @param daysAhead the number of days to add
      * @return the future timestamp formatted as {@code yyyy-MM-dd'T'HH:mm:ss'Z'}
      */

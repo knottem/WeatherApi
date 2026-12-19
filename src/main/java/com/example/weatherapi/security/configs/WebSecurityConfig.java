@@ -22,22 +22,53 @@ import java.util.List;
 
 import static org.springframework.security.config.Customizer.withDefaults;
 
+/**
+ * Configuration class for Spring Security.<br>
+ * Configures authentication, role-based access to endpoints, cross-origin resource sharing
+ * and custom handlers for authentication failures and denied access.
+ *
+ * @author Erik Wallenius
+ * @see CustomAccessDeniedHandler
+ * @see CustomAuthenticationEntryPoint
+ * @see <a href="https://github.com/knottem/WeatherApi">Repository Link</a>
+ */
 @Configuration
 @EnableWebSecurity
 public class WebSecurityConfig {
 
+    /**
+     * Creates the custom handler used when access to a protected endpoint is denied.
+     * @return the CustomAccessDeniedHandler
+     */
     @Bean
     public CustomAccessDeniedHandler customAccessDeniedHandler() {
         return new CustomAccessDeniedHandler();
     }
 
+    /**
+     * Creates the custom authentication entry point used when authentication is required.
+     * @return the CustomAuthenticationEntryPoint
+     */
     @Bean
     public CustomAuthenticationEntryPoint customAuthenticationEntryPoint() {
         return new CustomAuthenticationEntryPoint();
     }
 
+    /**
+     * Configures the security filter chain for incoming HTTP requests.<br>
+     * Access to endpoints is divided into three categories.
+     * <ul>
+     *     <li>Public endpoints accessible without authentication.</li>
+     *     <li>Endpoints accessible to users with the USER or ADMIN role.</li>
+     *     <li>Endpoints accessible only to users with the ADMIN role.</li>
+     * </ul>
+     * HTTP Basic Authentication and CORS are enabled, while CSRF protection is disabled.<br>
+     * Custom handlers are registered for authentication failures and denied access.
+     * @param http the HttpSecurity object used to configure the security filter chain
+     * @return the configured SecurityFilterChain
+     */
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http) {
 
         http.authorizeHttpRequests(r -> r
                 .requestMatchers("/error").permitAll()
@@ -58,23 +89,28 @@ public class WebSecurityConfig {
                 .requestMatchers("/auth/**").hasRole(UserRole.ADMIN.toString())
         );
 
-        //Adding custom access denied handler to be able to log unauthorized access attempts.
         http.exceptionHandling(e -> e
                 .authenticationEntryPoint(customAuthenticationEntryPoint())
                 .accessDeniedHandler(customAccessDeniedHandler())
         );
 
-        //Using Basic Auth just for simplicity for now.
         http.httpBasic(withDefaults());
 
         http.cors(cors -> cors.configurationSource(corsConfigurationSource()));
 
-        //Disabling csrf due to being a rest API, and we're already using authentication and cors
         http.csrf(AbstractHttpConfigurer::disable);
 
         return http.build();
     }
 
+    /**
+     * Creates the authentication manager using a DaoAuthenticationProvider.<br>
+     * The CustomUserDetailsService is used to retrieve users from the database
+     * and the PasswordEncoder is used to verify their passwords.
+     * @param customUserDetailsService the service used to retrieve user details
+     * @param passwordEncoder the password encoder used to verify passwords
+     * @return the configured AuthenticationManager
+     */
     @Bean
     public AuthenticationManager authenticationManager(
             CustomUserDetailsService customUserDetailsService,
@@ -84,6 +120,12 @@ public class WebSecurityConfig {
         return new ProviderManager(provider);
     }
 
+    /**
+     * Configures Cross-Origin Resource Sharing (CORS) for all endpoints.<br>
+     * Allows GET and POST requests from all origins, including requests with credentials.
+     * All request headers are allowed and preflight responses can be cached for one hour.
+     * @return the configured CorsConfigurationSource
+     */
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration cors = new CorsConfiguration();

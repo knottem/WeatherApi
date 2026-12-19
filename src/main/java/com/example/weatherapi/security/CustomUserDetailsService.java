@@ -12,6 +12,14 @@ import org.springframework.stereotype.Service;
 
 import java.util.Collections;
 
+/**
+ * Custom implementation of UserDetailsService used by Spring Security.<br>
+ * Retrieves user credentials and roles from the database for authentication.
+ *
+ * @author Erik Wallenius
+ * @see AuthRepository
+ * @see <a href="https://github.com/knottem/WeatherApi">Repository Link</a>
+ */
 @Service
 public class CustomUserDetailsService implements UserDetailsService {
 
@@ -22,6 +30,13 @@ public class CustomUserDetailsService implements UserDetailsService {
         this.authRepository = authRepository;
     }
 
+    /**
+     * Loads a user from the database using the specified username.<br>
+     * The user's role is prefixed with ROLE_ and assigned as a granted authority.
+     * @param username the username of the user to retrieve
+     * @return the UserDetails object containing the user's credentials and authorities
+     * @throws UsernameNotFoundException if the user is not found in the database
+     */
     @Override
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
         AuthEntity authEntity = authRepository.findByUsername(username)

@@ -2,20 +2,33 @@ package com.example.weatherapi.exceptions.handlers;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.AuthenticationEntryPoint;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 
+/**
+ * Custom authentication entry point for endpoints requiring authentication.<br>
+ * Handles authentication failures and returns an HTTP 401 response with an empty response body.
+ *
+ * @author Erik Wallenius
+ * @see <a href="https://github.com/knottem/WeatherApi">Repository Link</a>
+ */
+@Slf4j
 public class CustomAuthenticationEntryPoint implements AuthenticationEntryPoint {
 
-    private static final Logger logger = LoggerFactory.getLogger(CustomAuthenticationEntryPoint.class);
-
+    /**
+     * Handles requests where authentication is required or has failed.<br>
+     * Logs failed Basic Authentication attempts and adds the WWW-Authenticate header to the response.
+     * @param request the incoming HTTP request
+     * @param response the HTTP response
+     * @param authException the authentication exception
+     * @throws IOException if an error occurs while writing the response
+     */
     @Override
     public void commence(HttpServletRequest request,
                          HttpServletResponse response,
@@ -29,7 +42,7 @@ public class CustomAuthenticationEntryPoint implements AuthenticationEntryPoint 
             if (ip == null) {
                 ip = request.getRemoteAddr();
             }
-            logger.warn("Basic Auth failed for request to {} from IP: {}", requestURI, ip);
+            log.warn("Basic Auth failed for request to {} from IP: {}", requestURI, ip);
         }
 
         response.setHeader("WWW-Authenticate", "Basic realm=\"Realm\"");
